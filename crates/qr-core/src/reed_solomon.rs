@@ -43,8 +43,7 @@ fn multiply(a: u8, b: u8) -> u8 {
 /// `0..degree`.
 pub(crate) fn generator(degree: usize) -> Vec<u8> {
     let mut poly = vec![1u8];
-    for i in 0..degree {
-        let alpha = TABLES.exp[i];
+    for &alpha in TABLES.exp.iter().take(degree) {
         let mut next = vec![0u8; poly.len() + 1];
         for (j, &p) in poly.iter().enumerate() {
             next[j] ^= p;
