@@ -1,0 +1,38 @@
+= qr-rs
+
+Rust workspace for QR code (ISO/IEC 18004) encoding — the native core for
+the Claricle QR family, mirroring the
+https://github.com/parsanol/parsanol-rs[parsanol rust workspace] structure.
+
+The language bindings live in sibling repositories, the same way the
+parsanol family is split:
+
+* `claricle/qr-ruby` — Ruby bindings via
+  https://github.com/matsadler/magnus[magnus]
+* `claricle/qr-python` — Python bindings via
+  https://github.com/PyO3/pyo3[PyO3]
+* `claricle/qr-ts` — TypeScript bindings via
+  https://github.com/rustwasm/wasm-bindgen[wasm-bindgen]
+
+== Crates
+
+* `qr-core` — the QR matrix model and encoder: mode/segment encoding,
+  error correction, mask selection, an explicit `QrMatrix` model, and
+  projections to SVG and PNG
+
+== Scope
+
+`qr-core` is a clean-room implementation of ISO/IEC 18004:2024. Behaviour
+is cross-checked against:
+
+* https://github.com/heuer/segno[Segno] — the feature-complete reference
+  (QR 1–40, Micro QR M1–M4, ECI, Structured Append, Kanji/Hanzi)
+* https://github.com/nayuki/QR-Code-generator[Nayuki's qrcodegen] — the
+  minimal reference encoder for the core algorithm
+
+QR generation is a matrix model plus projections: the same architecture
+as the rest of Claricle (SVG as the interchange hub, PNG as the raster
+projection). A consumer — e.g. a Metanorma inline macro — asks for an SVG
+(or PNG) of a URL and all output legs embed that one artefact.
+
+Planned work is tracked in the issues of this repository.
