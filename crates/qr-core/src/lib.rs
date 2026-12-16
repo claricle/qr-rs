@@ -1,4 +1,36 @@
 //! QR code (ISO/IEC 18004) model and encoder.
 //!
-//! The workspace is a clean-room implementation: a `QrMatrix` model, a
-//! segment/ECC/mask encoder, and SVG and PNG projections.
+//! The crate is a clean-room implementation: a [`QrMatrix`] model, a
+//! segment / error-correction / mask encoder, and SVG and PNG projections.
+//!
+//! ```
+//! use qr_core::{encode, to_png, to_svg, PngOptions, SvgOptions};
+//!
+//! let matrix = encode("https://example.org").unwrap();
+//! let svg = to_svg(&matrix, &SvgOptions::default());
+//! let png = to_png(&matrix, &PngOptions::default());
+//! assert!(svg.starts_with("<svg"));
+//! assert!(png.starts_with(b"\x89PNG"));
+//! ```
+
+mod bits;
+pub mod ec;
+pub mod encoder;
+pub mod error;
+mod mask;
+pub mod matrix;
+pub mod micro;
+pub mod png;
+mod reed_solomon;
+pub mod segment;
+pub mod svg;
+mod tables;
+
+pub use ec::EcLevel;
+pub use encoder::{encode, encode_segments, encode_structured, encode_with, EncodeOptions};
+pub use error::Error;
+pub use matrix::{QrMatrix, SymbolKind};
+pub use micro::{encode_micro, encode_micro_with, MicroOptions};
+pub use png::{to_png, PngOptions};
+pub use segment::{Mode, Segment};
+pub use svg::{to_svg, ModuleShape, SvgOptions};
