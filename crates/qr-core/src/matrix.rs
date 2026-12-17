@@ -61,7 +61,8 @@ impl QrMatrix {
         self.kind
     }
 
-    /// The symbol version (1–40 for QR; 1–4 for Micro QR).
+    /// The symbol version: 1–40 for QR, 1–4 for Micro QR (M1–M4), and the
+    /// ISO/IEC 23941 version indicator 0–31 for rMQR.
     #[must_use]
     pub fn version(&self) -> u8 {
         self.version

@@ -4,8 +4,8 @@
 //!                [--png FILE] [--svg FILE] <text>
 
 use qr_core::{
-    encode_micro_with, encode_with, to_png, to_svg, EncodeOptions, MicroOptions, PngOptions,
-    SvgOptions,
+    encode_micro_with, encode_rmqr_with, encode_with, to_png, to_svg, EncodeOptions, MicroOptions,
+    PngOptions, RmqrOptions, RmqrSize, SvgOptions,
 };
 
 fn main() {
@@ -16,12 +16,16 @@ fn main() {
     let mut svg = None;
     let mut structured = None;
     let mut micro = false;
+    let mut rmqr = false;
+    let mut size_text: Option<String> = None;
     let mut ec_text: Option<String> = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--version" => options.version = args.next().unwrap().parse().ok(),
             "--ec" => ec_text = args.next(),
             "--micro" => micro = true,
+            "--rmqr" => rmqr = true,
+            "--size" => size_text = args.next(),
             "--mask" => options.mask = args.next().unwrap().parse().ok(),
             "--eci" => options.eci = args.next().unwrap().parse().ok(),
             "--png" => png = args.next(),
@@ -46,6 +50,28 @@ fn main() {
             matrix.version(),
             matrix.ec_level(),
             matrix.mask(),
+            matrix.width()
+        );
+        print!("{}", matrix.to_ascii());
+        return;
+    }
+    if rmqr {
+        let mut rmqr_options = RmqrOptions::default();
+        if ec_text.is_some() {
+            rmqr_options.ec_level = options.ec_level;
+        }
+        if let Some(size) = &size_text {
+            let (h, w) = size.split_once('x').unwrap();
+            let h: u8 = h.parse().unwrap();
+            let w: u8 = w.parse().unwrap();
+            rmqr_options.size = Some(RmqrSize::from_dimensions(h, w).unwrap());
+        }
+        let matrix = encode_rmqr_with(&text, &rmqr_options).unwrap();
+        eprintln!(
+            "rmqr version={} ec={:?} size={}x{}",
+            matrix.version(),
+            matrix.ec_level(),
+            matrix.height(),
             matrix.width()
         );
         print!("{}", matrix.to_ascii());
