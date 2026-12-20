@@ -6,7 +6,9 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "QR code (ISO/IEC 18004) model and encoder"
+description = "QR Code (ISO/IEC 18004) and rMQR (ISO/IEC 23941) model, encoder and decoder"
+keywords = ["qr", "qrcode", "iso-18004", "iso-23941", "barcode"]
+categories = ["encoding", "graphics"]
 
 [dependencies]
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
