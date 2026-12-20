@@ -77,8 +77,7 @@ fn inverse(a: u8) -> u8 {
 
 fn syndromes(block: &[u8], ec_count: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(ec_count);
-    for i in 0..ec_count {
-        let x = TABLES.exp[i];
+    for &x in TABLES.exp.iter().take(ec_count) {
         let mut value = 0u8;
         for &byte in block {
             value = multiply(value, x) ^ byte;
