@@ -14,9 +14,11 @@
 //! ```
 
 mod bits;
+pub mod decode;
 pub mod ec;
 pub mod encoder;
 pub mod error;
+pub mod header;
 mod mask;
 pub mod matrix;
 pub mod micro;
@@ -28,11 +30,13 @@ pub mod segment;
 pub mod svg;
 mod tables;
 
+pub use decode::{decode, DecodeError, Decoded, DecodedSegment};
 pub use ec::EcLevel;
 pub use encoder::{encode, encode_segments, encode_structured, encode_with, EncodeOptions};
 pub use error::Error;
+pub use header::{ApplicationIndicator, Fnc1, StructuredAppend};
 pub use matrix::{QrMatrix, SymbolKind};
-pub use micro::{encode_micro, encode_micro_with, MicroOptions};
+pub use micro::{encode_micro, encode_micro_segments, encode_micro_with, MicroOptions};
 pub use png::{to_png, PngOptions};
 pub use rmqr::{encode_rmqr, encode_rmqr_segments, encode_rmqr_with, RmqrOptions, RmqrSize};
 pub use segment::{Mode, Segment};

@@ -4,6 +4,7 @@
 use crate::bits::BitBuffer;
 use crate::ec::EcLevel;
 use crate::error::Error;
+use crate::header::{Fnc1, StructuredAppend};
 use crate::mask;
 use crate::matrix::{QrMatrix, SymbolKind};
 use crate::reed_solomon;
@@ -21,6 +22,9 @@ pub struct EncodeOptions {
     pub mask: Option<u8>,
     /// Optional ECI assignment number to signal the character set.
     pub eci: Option<u32>,
+    /// Optional FNC1 mode (first or second position), placed after any ECI
+    /// header and before the first data segment.
+    pub fnc1: Option<Fnc1>,
 }
 
 impl Default for EncodeOptions {
@@ -30,6 +34,7 @@ impl Default for EncodeOptions {
             version: None,
             mask: None,
             eci: None,
+            fnc1: None,
         }
     }
 }
@@ -84,12 +89,6 @@ pub fn encode_structured(
     Ok(out)
 }
 
-struct StructuredAppend {
-    index: u8,
-    total: u8,
-    parity: u8,
-}
-
 fn build(
     segments: &[Segment],
     options: &EncodeOptions,
@@ -111,12 +110,14 @@ fn build(
     if let Some(value) = options.eci {
         eci_designator_bits(value)?;
     }
+    let fnc1_bits = fnc1_header_bits(options.fnc1)?;
 
     let required_bits = |version: u8| -> usize {
         let mut bits = if sa.is_some() { 20 } else { 0 };
         if let Some(value) = options.eci {
             bits += 4 + usize::from(eci_designator_bits(value).expect("validated above"));
         }
+        bits += fnc1_bits;
         bits + segments
             .iter()
             .map(|segment| segment.bit_len(version))
@@ -148,6 +149,12 @@ fn build(
     }
     if let Some(value) = options.eci {
         write_eci(&mut bits, value)?;
+    }
+    if let Some(fnc1) = options.fnc1 {
+        bits.push(u32::from(fnc1.indicator(4)), 4);
+        if let Some(indicator) = fnc1.application_indicator()? {
+            bits.push(u32::from(indicator.to_byte()?), 8);
+        }
     }
     for segment in segments {
         segment.write(&mut bits, version)?;
@@ -225,11 +232,8 @@ fn build(
             for candidate in 0..8u8 {
                 let mut trial = modules.clone();
                 apply_mask(&mut trial, &function, size, candidate);
-                write_format_info(
-                    &mut trial,
-                    size,
-                    format_info_bits(options.ec_level, candidate),
-                );
+                // ISO/IEC 18004 §7.8.3 evaluates the masked symbol before
+                // format and version information are inserted.
                 let score = mask::penalty(&trial, size, size);
                 if score < best_score {
                     best_score = score;
@@ -245,6 +249,7 @@ fn build(
         size,
         format_info_bits(options.ec_level, chosen_mask),
     );
+    write_version_info(&mut modules, size, version);
 
     Ok(QrMatrix::new(
         SymbolKind::Qr,
@@ -269,7 +274,9 @@ fn data_bits(version: u8, level: EcLevel) -> usize {
     data_codewords(version, level) * 8
 }
 
-fn eci_designator_bits(value: u32) -> Result<u8, Error> {
+/// The bit length of the ECI assignment-number designator (8, 16 or 24),
+/// including its prefix bits (ISO/IEC 18004 Table 4).
+pub(crate) fn eci_designator_bits(value: u32) -> Result<u8, Error> {
     if value < 128 {
         Ok(8)
     } else if value < 16_384 {
@@ -281,8 +288,8 @@ fn eci_designator_bits(value: u32) -> Result<u8, Error> {
     }
 }
 
-fn write_eci(bits: &mut BitBuffer, value: u32) -> Result<(), Error> {
-    bits.push(0b0111, 4); // ECI mode indicator
+/// Writes the ECI assignment-number designator (without the mode indicator).
+pub(crate) fn write_eci_designator(bits: &mut BitBuffer, value: u32) -> Result<(), Error> {
     if value < 128 {
         bits.push(value, 8);
     } else if value < 16_384 {
@@ -295,6 +302,22 @@ fn write_eci(bits: &mut BitBuffer, value: u32) -> Result<(), Error> {
         return Err(Error::InvalidEci(value));
     }
     Ok(())
+}
+
+fn write_eci(bits: &mut BitBuffer, value: u32) -> Result<(), Error> {
+    bits.push(0b0111, 4); // ECI mode indicator
+    write_eci_designator(bits, value)
+}
+
+fn fnc1_header_bits(fnc1: Option<Fnc1>) -> Result<usize, Error> {
+    match fnc1 {
+        None => Ok(0),
+        Some(Fnc1::FirstPosition) => Ok(4),
+        Some(Fnc1::SecondPosition(indicator)) => {
+            indicator.to_byte()?;
+            Ok(4 + 8)
+        }
+    }
 }
 
 /// The 15-bit format information: BCH(15, 5) with generator 0x537,
@@ -318,7 +341,12 @@ pub(crate) fn version_info_bits(version: u8) -> u32 {
     (data << 12) | rem
 }
 
-fn place_function_patterns(modules: &mut [bool], function: &mut [bool], size: usize, version: u8) {
+pub(crate) fn place_function_patterns(
+    modules: &mut [bool],
+    function: &mut [bool],
+    size: usize,
+    version: u8,
+) {
     let set = |modules: &mut [bool], function: &mut [bool], row: usize, col: usize, dark: bool| {
         modules[row * size + col] = dark;
         function[row * size + col] = true;
@@ -390,28 +418,46 @@ fn place_function_patterns(modules: &mut [bool], function: &mut [bool], size: us
         function[(size - 1 - i) * size + 8] = true;
         function[8 * size + (size - 1 - i)] = true;
     }
-    let dark_row = size - 8;
-    set(modules, function, dark_row, 8, true);
+    // Reserve the fixed dark module; it is set dark after mask selection
+    // (format, version and fixed bits are not present during evaluation).
+    function[(size - 8) * size + 8] = true;
 
-    // Version information (versions 7 and up).
+    // Reserve the version information areas (versions 7 and up). The bits
+    // themselves are written after the data mask has been chosen.
     if version >= 7 {
-        let bits = version_info_bits(version);
         for i in 0..6 {
-            let b1 = (bits >> (3 * i)) & 1 == 1;
-            let b2 = (bits >> (3 * i + 1)) & 1 == 1;
-            let b3 = (bits >> (3 * i + 2)) & 1 == 1;
-            set(modules, function, size - 11, i, b1);
-            set(modules, function, size - 10, i, b2);
-            set(modules, function, size - 9, i, b3);
-            set(modules, function, i, size - 11, b1);
-            set(modules, function, i, size - 10, b2);
-            set(modules, function, i, size - 9, b3);
+            for row in (size - 11)..=(size - 9) {
+                function[row * size + i] = true;
+            }
+            for col in (size - 11)..=(size - 9) {
+                function[i * size + col] = true;
+            }
         }
     }
 }
 
-fn place_data(modules: &mut [bool], function: &[bool], size: usize, bits: &[bool]) {
-    let mut index = 0usize;
+fn write_version_info(modules: &mut [bool], size: usize, version: u8) {
+    if version < 7 {
+        return;
+    }
+    let bits = version_info_bits(version);
+    for i in 0..6 {
+        let b1 = (bits >> (3 * i)) & 1 == 1;
+        let b2 = (bits >> (3 * i + 1)) & 1 == 1;
+        let b3 = (bits >> (3 * i + 2)) & 1 == 1;
+        modules[(size - 11) * size + i] = b1;
+        modules[(size - 10) * size + i] = b2;
+        modules[(size - 9) * size + i] = b3;
+        modules[i * size + (size - 11)] = b1;
+        modules[i * size + (size - 10)] = b2;
+        modules[i * size + (size - 9)] = b3;
+    }
+}
+
+/// The coordinates of the data modules in placement order (ISO/IEC 18004
+/// §7.7.3): two-module-wide columns from the right, zig-zagging up and down.
+pub(crate) fn data_positions(function: &[bool], size: usize) -> Vec<(usize, usize)> {
+    let mut positions = Vec::new();
     let mut right = size as isize - 1;
     while right > 0 {
         let mut column = right;
@@ -429,14 +475,21 @@ fn place_data(modules: &mut [bool], function: &[bool], size: usize, bits: &[bool
                 };
                 let cell = row * size + col;
                 if !function[cell] {
-                    modules[cell] = bits.get(index).copied().unwrap_or(false);
-                    index += 1;
+                    positions.push((row, col));
                 }
             }
         }
         right -= 2;
     }
-    debug_assert_eq!(index, bits.len());
+    positions
+}
+
+fn place_data(modules: &mut [bool], function: &[bool], size: usize, bits: &[bool]) {
+    let positions = data_positions(function, size);
+    debug_assert_eq!(positions.len(), bits.len());
+    for (&(row, col), &bit) in positions.iter().zip(bits) {
+        modules[row * size + col] = bit;
+    }
 }
 
 fn apply_mask(modules: &mut [bool], function: &[bool], size: usize, mask: u8) {
@@ -477,4 +530,5 @@ fn write_format_info(modules: &mut [bool], size: usize, bits: u16) {
             modules[(size - 1 - usize::from(i)) * size + 8] = hbit;
         }
     }
+    modules[(size - 8) * size + 8] = true;
 }

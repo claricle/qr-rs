@@ -135,7 +135,7 @@ impl Segment {
                 }
                 for pair in bytes.chunks_exact(2) {
                     let code = u16::from_be_bytes([pair[0], pair[1]]);
-                    if !matches!(code, 0xA1A1..=0xAAFE | 0xB0A1..=0xF7FE) {
+                    if !matches!(code, 0xA1A1..=0xAAFE | 0xB0A1..=0xFAFE) {
                         return Err(Error::InvalidInput(format!(
                             "hanzi pair 0x{code:04X} is outside the GB 2312 ranges"
                         )));
