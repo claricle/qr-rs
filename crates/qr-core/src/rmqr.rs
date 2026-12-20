@@ -7,7 +7,9 @@
 
 use crate::bits::BitBuffer;
 use crate::ec::EcLevel;
+use crate::encoder::{eci_designator_bits, write_eci_designator};
 use crate::error::Error;
+use crate::header::Fnc1;
 use crate::matrix::{QrMatrix, SymbolKind};
 use crate::reed_solomon;
 use crate::rmqr_tables::{alignment_columns, RmqrSpec, RMQR_SPECS};
@@ -67,12 +69,19 @@ impl RmqrSize {
 }
 
 /// Options for rMQR encoding.
+///
+/// Structured Append is not defined for rMQR symbols by ISO/IEC 23941.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RmqrOptions {
     /// Error-correction level: [`EcLevel::M`] (default) or [`EcLevel::H`].
     pub ec_level: EcLevel,
     /// Fixed symbol size; `None` picks the smallest-area size that fits.
     pub size: Option<RmqrSize>,
+    /// Optional ECI assignment number to signal the character set.
+    pub eci: Option<u32>,
+    /// Optional FNC1 mode (first or second position), placed before the
+    /// first data segment.
+    pub fnc1: Option<Fnc1>,
 }
 
 impl Default for RmqrOptions {
@@ -80,6 +89,8 @@ impl Default for RmqrOptions {
         Self {
             ec_level: EcLevel::M,
             size: None,
+            eci: None,
+            fnc1: None,
         }
     }
 }
@@ -115,25 +126,42 @@ pub fn encode_rmqr_segments(
         }
     }
 
+    if let Some(value) = options.eci {
+        eci_designator_bits(value)?;
+    }
+    let header_bits = header_bits(options)?;
+
     let spec = match options.size {
         Some(size) => {
             let spec = find_spec(size).ok_or_else(|| {
                 Error::InvalidOption(format!("unknown rMQR size {}", size.name()))
             })?;
-            if required_bits(segments, spec) > capacity_bits(spec, options.ec_level) {
+            if header_bits + required_bits(segments, spec) > capacity_bits(spec, options.ec_level) {
                 return Err(Error::DataTooLong);
             }
             spec
         }
         None => RMQR_SPECS
             .iter()
-            .filter(|spec| required_bits(segments, spec) <= capacity_bits(spec, options.ec_level))
+            .filter(|spec| {
+                header_bits + required_bits(segments, spec) <= capacity_bits(spec, options.ec_level)
+            })
             .min_by_key(|spec| u16::from(spec.height) * u16::from(spec.width))
             .ok_or(Error::DataTooLong)?,
     };
 
     let capacity = capacity_bits(spec, options.ec_level);
     let mut bits = BitBuffer::new();
+    if let Some(value) = options.eci {
+        bits.push(0b111, 3); // ECI mode indicator
+        write_eci_designator(&mut bits, value)?;
+    }
+    if let Some(fnc1) = options.fnc1 {
+        bits.push(u32::from(fnc1.indicator(3)), 3);
+        if let Some(indicator) = fnc1.application_indicator()? {
+            bits.push(u32::from(indicator.to_byte()?), 8);
+        }
+    }
     for segment in segments {
         write_segment(&mut bits, segment, spec)?;
     }
@@ -223,6 +251,21 @@ pub fn encode_rmqr_segments(
     ))
 }
 
+fn header_bits(options: &RmqrOptions) -> Result<usize, Error> {
+    let mut bits = 0usize;
+    if let Some(value) = options.eci {
+        bits += 3 + usize::from(eci_designator_bits(value)?);
+    }
+    if let Some(fnc1) = options.fnc1 {
+        bits += 3;
+        if let Some(indicator) = fnc1.application_indicator()? {
+            indicator.to_byte()?;
+            bits += 8;
+        }
+    }
+    Ok(bits)
+}
+
 fn find_spec(size: RmqrSize) -> Option<&'static RmqrSpec> {
     RMQR_SPECS
         .iter()
@@ -294,7 +337,7 @@ fn put(modules: &mut [bool], defined: &mut [bool], width: usize, x: usize, y: us
     defined[cell] = true;
 }
 
-fn place_function_patterns(modules: &mut [bool], defined: &mut [bool], spec: &RmqrSpec) {
+pub(crate) fn place_function_patterns(modules: &mut [bool], defined: &mut [bool], spec: &RmqrSpec) {
     let width = usize::from(spec.width);
     let height = usize::from(spec.height);
 
@@ -389,15 +432,22 @@ fn place_function_patterns(modules: &mut [bool], defined: &mut [bool], spec: &Rm
     }
 }
 
-fn place_format_info(modules: &mut [bool], _defined: &mut [bool], spec: &RmqrSpec, ec: EcLevel) {
-    let width = usize::from(spec.width);
-    let height = usize::from(spec.height);
-    let data = u32::from(spec.indicator) | if ec == EcLevel::H { 1 << 5 } else { 0 };
+/// The 18-bit rMQR format information codeword for a version indicator and
+/// error-correction level: 6 data bits (five-bit indicator + level bit),
+/// BCH(18, 6) with generator 0x1F25.
+pub(crate) fn format_bits(indicator: u8, ec: EcLevel) -> u32 {
+    let data = u32::from(indicator) | if ec == EcLevel::H { 1 << 5 } else { 0 };
     let mut rem = data;
     for _ in 0..12 {
         rem = (rem << 1) ^ (((rem >> 11) & 1) * 0x1F25);
     }
-    let fmt = (data << 12) | (rem & 0xFFF);
+    (data << 12) | (rem & 0xFFF)
+}
+
+fn place_format_info(modules: &mut [bool], _defined: &mut [bool], spec: &RmqrSpec, ec: EcLevel) {
+    let width = usize::from(spec.width);
+    let height = usize::from(spec.height);
+    let fmt = format_bits(spec.indicator, ec);
 
     let value_a = fmt ^ 0b011111101010110010;
     for n in 0..18u32 {
@@ -416,7 +466,12 @@ fn place_format_info(modules: &mut [bool], _defined: &mut [bool], spec: &RmqrSpe
     }
 }
 
-fn data_path(defined: &[bool], width: usize, height: usize, count: usize) -> Vec<(usize, usize)> {
+pub(crate) fn data_path(
+    defined: &[bool],
+    width: usize,
+    height: usize,
+    count: usize,
+) -> Vec<(usize, usize)> {
     let w = width as isize;
     let h = height as isize;
     let mut path = Vec::with_capacity(count);

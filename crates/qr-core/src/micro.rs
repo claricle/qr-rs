@@ -31,6 +31,17 @@ pub fn encode_micro(data: &str) -> Result<QrMatrix, Error> {
 
 /// Encodes `data` as a Micro QR Code with the given options.
 pub fn encode_micro_with(data: &str, options: &MicroOptions) -> Result<QrMatrix, Error> {
+    encode_micro_segments(&[Segment::auto(data)], options)
+}
+
+/// Encodes a sequence of segments as one Micro QR Code symbol.
+///
+/// Each segment's mode must be available in the selected version: Numeric in
+/// M1–M4, Alphanumeric in M2–M4, Byte in M3–M4, and Kanji in M3–M4.
+pub fn encode_micro_segments(
+    segments: &[Segment],
+    options: &MicroOptions,
+) -> Result<QrMatrix, Error> {
     if let Some(mask) = options.mask {
         if mask > 3 {
             return Err(Error::InvalidMask(mask));
@@ -41,13 +52,13 @@ pub fn encode_micro_with(data: &str, options: &MicroOptions) -> Result<QrMatrix,
             return Err(Error::InvalidVersion(version));
         }
     }
-
-    let segment = Segment::auto(data);
-    let mode = segment.mode();
-    if mode == Mode::Hanzi {
-        return Err(Error::InvalidOption(
-            "Hanzi mode is not available in Micro QR".to_string(),
-        ));
+    for segment in segments {
+        segment.validate()?;
+        if segment.mode() == Mode::Hanzi {
+            return Err(Error::InvalidOption(
+                "Hanzi mode is not available in Micro QR".to_string(),
+            ));
+        }
     }
 
     let candidates: Vec<u8> = match options.version {
@@ -68,28 +79,56 @@ pub fn encode_micro_with(data: &str, options: &MicroOptions) -> Result<QrMatrix,
         let Some((num_total, num_data)) = micro_ec(version, ec) else {
             continue;
         };
-        let Some(count_bits) = micro_char_count_bits(version, mode) else {
-            continue;
-        };
         let capacity = micro_capacity_bits(version, ec);
-        let header = usize::from(micro_mode_bits(version)) + usize::from(count_bits);
-        if header + segment.data_bit_len() <= capacity {
-            chosen = Some((version, ec, num_total, num_data, capacity, count_bits));
+        let mode_bits = if version > 1 {
+            usize::from(micro_mode_bits(version))
+        } else {
+            0
+        };
+        let mut total_bits = 0usize;
+        let mut fits_modes = true;
+        for segment in segments {
+            let Some(count_bits) = micro_char_count_bits(version, segment.mode()) else {
+                fits_modes = false;
+                break;
+            };
+            if segment.char_count() >= (1usize << count_bits) {
+                fits_modes = false;
+                break;
+            }
+            total_bits += mode_bits + usize::from(count_bits) + segment.data_bit_len();
+        }
+        if !fits_modes {
+            if options.version.is_some() {
+                return Err(Error::InvalidOption(format!(
+                    "a segment mode is not available in Micro QR M{version}"
+                )));
+            }
+            continue;
+        }
+        if total_bits <= capacity {
+            chosen = Some((version, ec, num_total, num_data, capacity));
             break;
         }
     }
-    let Some((version, ec, num_total, num_data, capacity, count_bits)) = chosen else {
+    let Some((version, ec, num_total, num_data, capacity)) = chosen else {
         return Err(Error::DataTooLong);
     };
 
     let mut bits = BitBuffer::new();
-    if version > 1 {
-        let value = micro_mode_value(mode)
+    for segment in segments {
+        let mode = segment.mode();
+        if version > 1 {
+            let value = micro_mode_value(mode).ok_or_else(|| {
+                Error::InvalidOption("mode is not available in Micro QR".to_string())
+            })?;
+            bits.push(value, micro_mode_bits(version));
+        }
+        let count_bits = micro_char_count_bits(version, mode)
             .ok_or_else(|| Error::InvalidOption("mode is not available in Micro QR".to_string()))?;
-        bits.push(value, micro_mode_bits(version));
+        bits.push(segment.char_count() as u32, count_bits);
+        segment.write_data_bits(&mut bits);
     }
-    bits.push(segment.char_count() as u32, count_bits);
-    segment.write_data_bits(&mut bits);
     let remaining = capacity - bits.len();
     bits.extend_zeroes(remaining.min(terminator_bits(version) as usize));
 
@@ -126,38 +165,8 @@ pub fn encode_micro_with(data: &str, options: &MicroOptions) -> Result<QrMatrix,
         message.push(u32::from(byte), 8);
     }
 
+    let (mut modules, function) = micro_function_patterns(version);
     let size = 9 + 2 * usize::from(version);
-    let mut modules = vec![false; size * size];
-    let mut function = vec![false; size * size];
-
-    // The top-left finder pattern with its separator (8×8).
-    for row in 0..8 {
-        for col in 0..8 {
-            let dark = row < 7
-                && col < 7
-                && (row == 0
-                    || row == 6
-                    || col == 0
-                    || col == 6
-                    || ((2..=4).contains(&row) && (2..=4).contains(&col)));
-            modules[row * size + col] = dark;
-            function[row * size + col] = true;
-        }
-    }
-    // Timing patterns: row 0 and column 0 from index 8.
-    for i in 8..size {
-        let dark = i % 2 == 0;
-        modules[i] = dark;
-        function[i] = true;
-        modules[i * size] = dark;
-        function[i * size] = true;
-    }
-    // Format information area.
-    for i in 1..=8 {
-        function[i * size + 8] = true;
-        function[8 * size + i] = true;
-    }
-
     place_data_micro(&mut modules, &function, size, version, message.as_bits());
 
     let chosen_mask = match options.mask {
@@ -211,7 +220,7 @@ fn candidate_ec(version: u8, requested: Option<EcLevel>) -> Option<Option<EcLeve
 }
 
 /// `(total codewords, data codewords)` of a Micro QR version and level.
-fn micro_ec(version: u8, ec: Option<EcLevel>) -> Option<(usize, usize)> {
+pub(crate) fn micro_ec(version: u8, ec: Option<EcLevel>) -> Option<(usize, usize)> {
     match (version, ec) {
         (1, None) => Some((5, 3)),
         (2, Some(EcLevel::L)) => Some((10, 5)),
@@ -226,12 +235,12 @@ fn micro_ec(version: u8, ec: Option<EcLevel>) -> Option<(usize, usize)> {
 }
 
 /// Data capacity in bits (M1 and M3 end in a half-length codeword).
-fn micro_capacity_bits(version: u8, ec: Option<EcLevel>) -> usize {
+pub(crate) fn micro_capacity_bits(version: u8, ec: Option<EcLevel>) -> usize {
     let (_, num_data) = micro_ec(version, ec).expect("validated version and level");
     num_data * 8 - if version == 1 || version == 3 { 4 } else { 0 }
 }
 
-fn micro_mode_bits(version: u8) -> u8 {
+pub(crate) fn micro_mode_bits(version: u8) -> u8 {
     match version {
         1 => 0,
         2 => 1,
@@ -240,7 +249,7 @@ fn micro_mode_bits(version: u8) -> u8 {
     }
 }
 
-fn micro_mode_value(mode: Mode) -> Option<u32> {
+pub(crate) fn micro_mode_value(mode: Mode) -> Option<u32> {
     match mode {
         Mode::Numeric => Some(0),
         Mode::Alphanumeric => Some(1),
@@ -250,7 +259,7 @@ fn micro_mode_value(mode: Mode) -> Option<u32> {
     }
 }
 
-fn micro_char_count_bits(version: u8, mode: Mode) -> Option<u8> {
+pub(crate) fn micro_char_count_bits(version: u8, mode: Mode) -> Option<u8> {
     Some(match (version, mode) {
         (1, Mode::Numeric) => 3,
         (2, Mode::Numeric) => 4,
@@ -267,7 +276,7 @@ fn micro_char_count_bits(version: u8, mode: Mode) -> Option<u8> {
     })
 }
 
-fn terminator_bits(version: u8) -> u8 {
+pub(crate) fn terminator_bits(version: u8) -> u8 {
     match version {
         1 => 3,
         2 => 5,
@@ -276,16 +285,51 @@ fn terminator_bits(version: u8) -> u8 {
     }
 }
 
-fn place_data_micro(
-    modules: &mut [bool],
+/// The Micro QR function patterns and the function-module map: the top-left
+/// finder pattern with its separator, the timing patterns and the reserved
+/// format information area.
+pub(crate) fn micro_function_patterns(version: u8) -> (Vec<bool>, Vec<bool>) {
+    let size = 9 + 2 * usize::from(version);
+    let mut modules = vec![false; size * size];
+    let mut function = vec![false; size * size];
+
+    for row in 0..8 {
+        for col in 0..8 {
+            let dark = row < 7
+                && col < 7
+                && (row == 0
+                    || row == 6
+                    || col == 0
+                    || col == 6
+                    || ((2..=4).contains(&row) && (2..=4).contains(&col)));
+            modules[row * size + col] = dark;
+            function[row * size + col] = true;
+        }
+    }
+    // Timing patterns: row 0 and column 0 from index 8.
+    for i in 8..size {
+        let dark = i % 2 == 0;
+        modules[i] = dark;
+        function[i] = true;
+        modules[i * size] = dark;
+        function[i * size] = true;
+    }
+    // Format information area.
+    for i in 1..=8 {
+        function[i * size + 8] = true;
+        function[8 * size + i] = true;
+    }
+    (modules, function)
+}
+
+pub(crate) fn data_positions_micro(
     function: &[bool],
     size: usize,
     version: u8,
-    bits: &[bool],
-) {
+) -> Vec<(usize, usize)> {
     // M1 and M3 start one column pair further in (the half codeword layout).
     let inc: isize = if version == 1 || version == 3 { 2 } else { 0 };
-    let mut index = 0usize;
+    let mut positions = Vec::new();
     let mut right = size as isize - 1;
     while right > 0 {
         for vertical in 0..size {
@@ -299,19 +343,35 @@ fn place_data_micro(
                 };
                 let cell = row * size + col;
                 if !function[cell] {
-                    modules[cell] = bits.get(index).copied().unwrap_or(false);
-                    index += 1;
+                    positions.push((row, col));
                 }
             }
         }
         right -= 2;
     }
-    debug_assert_eq!(index, bits.len());
+    positions
 }
+
+fn place_data_micro(
+    modules: &mut [bool],
+    function: &[bool],
+    size: usize,
+    version: u8,
+    bits: &[bool],
+) {
+    let positions = data_positions_micro(function, size, version);
+    debug_assert_eq!(positions.len(), bits.len());
+    for (&(row, col), &bit) in positions.iter().zip(bits) {
+        modules[row * size + col] = bit;
+    }
+}
+
+/// The QR Code mask pattern corresponding to each Micro QR mask (Table 10).
+pub(crate) const MICRO_MASK_PATTERNS: [u8; 4] = [1, 4, 6, 7];
 
 fn apply_mask_micro(modules: &mut [bool], function: &[bool], size: usize, mask: u8) {
     // The four Micro QR masks are QR masks 1, 4, 6 and 7 (Table 10).
-    let qr_mask = [1u8, 4, 6, 7][usize::from(mask)];
+    let qr_mask = MICRO_MASK_PATTERNS[usize::from(mask)];
     for row in 0..size {
         for col in 0..size {
             let cell = row * size + col;
@@ -341,7 +401,34 @@ fn micro_score(modules: &[bool], size: usize) -> u32 {
     }
 }
 
-fn micro_symbol_number(version: u8, ec: Option<EcLevel>) -> u8 {
+/// The version and error-correction level of a Micro QR symbol number
+/// (Table 13).
+pub(crate) fn micro_symbol_info(symbol_number: u8) -> Option<(u8, Option<EcLevel>)> {
+    Some(match symbol_number {
+        0 => (1, None),
+        1 => (2, Some(EcLevel::L)),
+        2 => (2, Some(EcLevel::M)),
+        3 => (3, Some(EcLevel::L)),
+        4 => (3, Some(EcLevel::M)),
+        5 => (4, Some(EcLevel::L)),
+        6 => (4, Some(EcLevel::M)),
+        7 => (4, Some(EcLevel::Q)),
+        _ => return None,
+    })
+}
+
+/// The mode for a Micro QR mode-indicator value (Table 2).
+pub(crate) fn micro_mode_from_value(value: u32) -> Option<Mode> {
+    Some(match value {
+        0 => Mode::Numeric,
+        1 => Mode::Alphanumeric,
+        2 => Mode::Byte,
+        3 => Mode::Kanji,
+        _ => return None,
+    })
+}
+
+pub(crate) fn micro_symbol_number(version: u8, ec: Option<EcLevel>) -> u8 {
     match (version, ec) {
         (1, None) => 0,
         (2, Some(EcLevel::L)) => 1,
@@ -357,7 +444,7 @@ fn micro_symbol_number(version: u8, ec: Option<EcLevel>) -> u8 {
 
 /// The 15-bit Micro QR format information: BCH(15, 5) with generator 0x537,
 /// masked with 0x4445.
-fn micro_format_bits(version: u8, ec: Option<EcLevel>, mask: u8) -> u16 {
+pub(crate) fn micro_format_bits(version: u8, ec: Option<EcLevel>, mask: u8) -> u16 {
     let symbol_number = micro_symbol_number(version, ec);
     let data = u32::from((symbol_number << 2) | mask);
     let mut rem = data;

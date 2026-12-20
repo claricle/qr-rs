@@ -50,8 +50,8 @@ pub(crate) fn penalty(modules: &[bool], width: usize, height: usize) -> u32 {
 
     let dark = modules.iter().filter(|&&m| m).count() as f64;
     let total = (width * height) as f64;
-    let percent = dark * 100.0 / total;
-    let steps = ((percent - 50.0).abs() / 5.0).floor() as u32;
+    let percent = dark / total;
+    let steps = ((percent * 100.0 - 50.0).abs() / 5.0).floor() as u32;
     score += 10 * steps;
 
     score
@@ -76,27 +76,40 @@ fn line_penalty(line: &[bool]) -> u32 {
         score += 3 + (run - 5) as u32;
     }
 
-    // Rule 3: pad with four light modules on each side and scan the
-    // 11-module windows that express "1011101 preceded/followed by 0000".
-    const BEFORE: [bool; 11] = [
-        false, false, false, false, true, false, true, true, true, false, true,
-    ];
-    const AFTER: [bool; 11] = [
-        true, false, true, true, true, false, true, false, false, false, false,
-    ];
-    let mut padded = Vec::with_capacity(line.len() + 8);
-    padded.extend_from_slice(&[false; 4]);
-    padded.extend_from_slice(line);
-    padded.extend_from_slice(&[false; 4]);
-    if padded.len() >= 11 {
-        for window in padded.windows(11) {
-            if window == BEFORE || window == AFTER {
-                score += 40;
-            }
-        }
-    }
+    score + finder_penalty(line)
+}
 
+/// The 1:1:3:1:1 finder-like pattern with four light modules before or after
+/// it (ISO/IEC 18004 Table 11, N3). The light modules may extend into the
+/// quiet zone at either end of the line.
+fn finder_penalty(line: &[bool]) -> u32 {
+    const PATTERN: [bool; 7] = [true, false, true, true, true, false, true];
+    let mut score = 0;
+    let mut from = 0usize;
+    while let Some(idx) = find_pattern(line, from, &PATTERN) {
+        let after_start = idx + PATTERN.len();
+        let mut next = after_start;
+        let before_light = !line[idx.saturating_sub(4)..idx].iter().any(|&m| m);
+        let after_light = !line[after_start..(after_start + 4).min(line.len())]
+            .iter()
+            .any(|&m| m);
+        if idx == 0 || after_start == line.len() || before_light || after_light {
+            score += 40;
+        } else {
+            // A further occurrence may overlap the current one by three
+            // modules; resume the search before the end of this match.
+            next = idx + 4;
+        }
+        from = next;
+    }
     score
+}
+
+fn find_pattern(line: &[bool], from: usize, pattern: &[bool; 7]) -> Option<usize> {
+    if line.len() < pattern.len() {
+        return None;
+    }
+    (from..=line.len() - pattern.len()).find(|&i| &line[i..i + pattern.len()] == pattern)
 }
 
 #[cfg(test)]
@@ -132,9 +145,9 @@ mod tests {
             false, false, false, false, true, false, true, true, true, false, true, false, false,
             false, false,
         ];
-        // Two matches: the pattern with 4 light before it and with 4 light
-        // after it.
-        assert_eq!(line_penalty(&line), 80);
+        // The pattern is preceded and followed by four light modules; a
+        // single occurrence of the 1:1:3:1:1 pattern scores N3 once.
+        assert_eq!(line_penalty(&line), 40);
     }
 
     #[test]

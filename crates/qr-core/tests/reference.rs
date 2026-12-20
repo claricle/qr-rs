@@ -4,8 +4,9 @@
 //! module-for-module matrix check.
 
 use qr_core::{
-    encode_micro, encode_micro_with, encode_rmqr, encode_rmqr_with, encode_segments,
-    encode_structured, encode_with, EcLevel, EncodeOptions, MicroOptions, RmqrOptions, RmqrSize,
+    decode, encode_micro, encode_micro_segments, encode_micro_with, encode_rmqr,
+    encode_rmqr_segments, encode_rmqr_with, encode_segments, encode_structured, encode_with,
+    ApplicationIndicator, EcLevel, EncodeOptions, Fnc1, MicroOptions, RmqrOptions, RmqrSize,
     Segment, SymbolKind,
 };
 
@@ -75,6 +76,7 @@ fn matches_reference_vectors() {
             version: Some(v.version),
             mask: Some(v.mask),
             eci: v.eci,
+            fnc1: None,
         };
         let matrix = encode_with(v.text, &options).unwrap();
         assert_eq!(
@@ -112,6 +114,7 @@ fn kanji_segment_matches_reference() {
         version: Some(1),
         mask: Some(0),
         eci: None,
+        fnc1: None,
     };
     let matrix = encode_segments(&[Segment::Kanji(vec![0x93, 0x5F])], &options).unwrap();
     assert_eq!(matrix.to_ascii(), "#######..###..#######\n#.....#.#.###.#.....#\n#.###.#..#....#.###.#\n#.###.#..#.#..#.###.#\n#.###.#.#.###.#.###.#\n#.....#...##..#.....#\n#######.#.#.#.#######\n.....................\n#.#.#.#...#.#...#..#.\n..#.....##.#.#.#.##.#\n#####.#.#.##.###..##.\n#.##.#....####.###.#.\n####..#..###.###..##.\n........##....#...###\n#######..#..#...#..##\n#.....#.......#...#..\n#.###.#.#.#.#.#.#.#.#\n#.###.#..###.#.#.#.#.\n#.###.#.#..#.###.##.#\n#.....#....###.###.#.\n#######.#.##.###.##..\n");
@@ -125,6 +128,7 @@ fn hanzi_segment_matches_reference() {
         version: Some(1),
         mask: Some(0),
         eci: None,
+        fnc1: None,
     };
     let matrix = encode_segments(&[Segment::Hanzi(vec![0xB5, 0xE3])], &options).unwrap();
     assert_eq!(matrix.to_ascii(), "#######....#..#######\n#.....#.###...#.....#\n#.###.#..##.#.#.###.#\n#.###.#..####.#.###.#\n#.###.#.###.#.#.###.#\n#.....#.....#.#.....#\n#######.#.#.#.#######\n.........####........\n#.#.#.#..#.#....#..#.\n..#..#..#.#...#..#..#\n.#.####..#..#...####.\n.###......#...#..#.##\n####.####.#.#.#.#.#.#\n........#.##.#.#.#...\n#######....#.###..#.#\n#.....#..#####.###.#.\n#.###.#.#..#.###..#.#\n#.###.#...#...#...#..\n#.###.#.#.#.#...#...#\n#.....#...#...#...#..\n#######.##..#.#.#.##.\n");
@@ -137,6 +141,7 @@ fn structured_append_matches_reference() {
         version: None,
         mask: Some(0),
         eci: None,
+        fnc1: None,
     };
     let symbols = encode_structured(
         "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 0123456",
@@ -245,6 +250,8 @@ fn rmqr_matches_reference_vectors() {
         let options = RmqrOptions {
             ec_level: v.ec,
             size: Some(size),
+            eci: None,
+            fnc1: None,
         };
         let matrix = encode_rmqr_with(v.text, &options).unwrap();
         assert_eq!(
@@ -271,19 +278,404 @@ fn rmqr_auto_size_and_validation() {
     let bad_ec = RmqrOptions {
         ec_level: EcLevel::L,
         size: None,
+        eci: None,
+        fnc1: None,
     };
     assert!(encode_rmqr_with("hello", &bad_ec).is_err());
     assert!(encode_rmqr_with(
         "",
         &RmqrOptions {
             ec_level: EcLevel::M,
-            size: RmqrSize::from_dimensions(7, 43)
+            size: RmqrSize::from_dimensions(7, 43),
+            eci: None,
+            fnc1: None,
         }
     )
     .is_ok());
     let too_long = RmqrOptions {
         ec_level: EcLevel::M,
         size: RmqrSize::from_dimensions(7, 43),
+        eci: None,
+        fnc1: None,
     };
     assert!(encode_rmqr_with("this does not fit in R7x43 at all", &too_long).is_err());
+}
+
+#[test]
+fn auto_mask_matches_segno_reference() {
+    // Segno 1.6.6, error level fixed, boost_error=False, micro=False.
+    let cases: &[(&str, EcLevel, u8, u8)] = &[
+        ("HELLO WORLD", EcLevel::M, 1, 0),
+        ("HELLO WORLD", EcLevel::L, 1, 0),
+        ("HELLO WORLD", EcLevel::H, 2, 5),
+        ("1234567890", EcLevel::M, 1, 1),
+        ("Hello, World!", EcLevel::L, 1, 3),
+        ("https://example.org/x?y=1", EcLevel::Q, 3, 4),
+        (
+            "The quick brown fox jumps over the lazy dog 0123456789",
+            EcLevel::M,
+            4,
+            2,
+        ),
+        ("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", EcLevel::M, 2, 0),
+        (
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            EcLevel::M,
+            5,
+            1,
+        ),
+        (
+            "LOREM IPSUM DOLOR SIT AMET CONSECTETUR ADIPISCING ELIT SED DO EIUSMOD TEMPOR INCIDIDUNT UT LABORE ET DOLORE MAGNA ALIQUA",
+            EcLevel::Q,
+            7,
+            7,
+        ),
+    ];
+    for &(text, ec, version, mask) in cases {
+        let matrix = encode_with(
+            text,
+            &EncodeOptions {
+                ec_level: ec,
+                ..EncodeOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            (matrix.version(), matrix.mask()),
+            (version, mask),
+            "text {text:?} level {ec:?}"
+        );
+    }
+}
+
+#[test]
+fn fnc1_matches_reference_vectors() {
+    // Reference matrices generated with a Segno-pipeline encoder carrying the
+    // ISO/IEC 18004 §7.4.8 FNC1 headers (Segno 1.6.6 has no FNC1 API).
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(1),
+            mask: Some(0),
+            eci: None,
+            fnc1: Some(Fnc1::FirstPosition),
+        };
+        let matrix = encode_segments(
+            &[
+                Segment::Numeric("0104912345678901".to_string()),
+                Segment::Alphanumeric("%10ABC".to_string()),
+            ],
+            &options,
+        )
+        .unwrap();
+        assert_eq!(matrix.to_ascii(), "#######..##.#.#######\n#.....#.#..#..#.....#\n#.###.#...##..#.###.#\n#.###.#.....#.#.###.#\n#.###.#.#.#.#.#.###.#\n#.....#...##..#.....#\n#######.#.#.#.#######\n.........#.#.........\n#.#.#.#.....#...#..#.\n##..##..#.##.#...###.\n##.#####..##....#...#\n#.#........###.##..#.\n#.#.########..#..#..#\n........#.#.##..####.\n#######...####.##..##\n#.....#..###....#.##.\n#.###.#.#####..#..#.#\n#.###.#..##..##...#..\n#.###.#.#.#.#..#....#\n#.....#....#..##.##..\n#######.#.#.##.....##\n", "fnc1_first");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "0104912345678901\u{001D}10ABC");
+    }
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(1),
+            mask: Some(0),
+            eci: None,
+            fnc1: Some(Fnc1::SecondPosition(ApplicationIndicator::Digits(37))),
+        };
+        let matrix = encode_with("AA1234BBB112", &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######..#.#..#######\n#.....#.#...#.#.....#\n#.###.#...#.#.#.###.#\n#.###.#...#.#.#.###.#\n#.###.#.#..##.#.###.#\n#.....#..#.#..#.....#\n#######.#.#.#.#######\n.....................\n#.#.#.#...#.#...#..#.\n.....#.#...#..#..#.##\n#.##..#.####.#..#####\n..#.#...#.####....##.\n#.###.#....#..##..#.#\n........#.#..#..#.###\n#######...#.#.##..#.#\n#.....#...#....#.#...\n#.###.#.##..####..###\n#.###.#...##..###..##\n#.###.#.##.#....###.#\n#.....#..#####.##.#..\n#######.#..#..#.#....\n", "fnc1_second_37");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "37AA1234BBB112");
+    }
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(1),
+            mask: Some(3),
+            eci: None,
+            fnc1: Some(Fnc1::SecondPosition(ApplicationIndicator::Letter('a'))),
+        };
+        let matrix = encode_with("HELLO", &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.##..#.#######\n#.....#.#.###.#.....#\n#.###.#..#.#..#.###.#\n#.###.#.##....#.###.#\n#.###.#...#...#.###.#\n#.....#..##...#.....#\n#######.#.#.#.#######\n........#............\n#.##.###..#...#..#.##\n#.#.#..#.##.#..#....#\n#..##.#####.#####.#.#\n#.##.#.####.##.....#.\n#..##.####.#.#..#.#..\n........#.#..#...##..\n#######.##...##.####.\n#.....#.##.#####.###.\n#.###.#...##..#...###\n#.###.#.#.#..#..#.##.\n#.###.#.#..#.#.#..###\n#.....#..####.#...###\n#######.#..##..#...##\n", "fnc1_second_letter_a");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "aHELLO");
+    }
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(1),
+            mask: Some(5),
+            eci: None,
+            fnc1: Some(Fnc1::FirstPosition),
+        };
+        let matrix = encode_with("A%%B%C", &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######..#....#######\n#.....#.#.#.#.#.....#\n#.###.#.###...#.###.#\n#.###.#.##....#.###.#\n#.###.#.....#.#.###.#\n#.....#..###..#.....#\n#######.#.#.#.#######\n........###..........\n#.....#.#..#.##..###.\n.......#...###.##....\n.#....#.#...#.##..###\n##.....#.#.#####.#.#.\n#.##..#.#.#######.###\n........##..#....####\n#######....#.#..##...\n#.....#..#....#...#.#\n#.###.#...##.#..##...\n#.###.#...#####.....#\n#.###.#..#.###.###.##\n#.....#..#.####..#.#.\n#######.#.#.#..##..#.\n", "fnc1_first_percent");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "A%B\u{001D}C");
+    }
+}
+
+#[test]
+fn eci_designator_ranges_match_reference_vectors() {
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(2),
+            mask: Some(0),
+            eci: Some(127),
+            fnc1: None,
+        };
+        let matrix = encode_with("HELLO", &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######....#..#...#######\n#.....#.#.#.##....#.....#\n#.###.#....##..#..#.###.#\n#.###.#..#.###..#.#.###.#\n#.###.#.####.#..#.#.###.#\n#.....#..###..###.#.....#\n#######.#.#.#.#.#.#######\n.........###...#.........\n#.#.#.#.....#...#...#..#.\n.#.###..####.#.###..####.\n..#..##.#.#...###.#..#..#\n.#.#...##.##.##.#...#...#\n#.#####..###..##..####...\n.#####.###.#..##...#.####\n#.....#..#...#...#.##.#.#\n.###.#.###.#...#.###..##.\n#..##.#..##.#...#####.#.#\n........##.###.##...#.###\n#######....##.#.#.#.#.#.#\n#.....#..##.###.#...##..#\n#.###.#.#.##..#######.##.\n#.###.#..###..###.##.#..#\n#.###.#.###..#.#..##..###\n#.....#..#.#.....#.###..#\n#######.#...#...####..###\n", "eci 127");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.eci, Some(127));
+    }
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(2),
+            mask: Some(0),
+            eci: Some(128),
+            fnc1: None,
+        };
+        let matrix = encode_with("HELLO", &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######..##.##..#.#######\n#.....#.#..##.###.#.....#\n#.###.#....#.##.#.#.###.#\n#.###.#..#...###..#.###.#\n#.###.#.#.....#...#.###.#\n#.....#......#....#.....#\n#######.#.#.#.#.#.#######\n.........##..##.#........\n#.#.#.#..#.##.##....#..#.\n#.##...#.##...##...#.####\n###...#....#.#...#.###..#\n#.##...###.##..#.###.#.#.\n..#.####.####...##..#.#.#\n.###...##..###.###..#####\n#..####.#..##.###.#..#..#\n.#####.#....###.#...#..#.\n#.##.#######..########..#\n........#..#..#.#...####.\n#######..##..#..#.#.#.#..\n#.....#....#...##...#.##.\n#.###.#.###.#...#####.#.#\n#.###.#...####...#.#..##.\n#.###.#.##.##.#.###.#.#..\n#.....#..#..####..##.#..#\n#######.#..#..##....#.###\n", "eci 128");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.eci, Some(128));
+    }
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(2),
+            mask: Some(0),
+            eci: Some(16383),
+            fnc1: None,
+        };
+        let matrix = encode_with("HELLO", &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.....##..#.#######\n#.....#.#..#..###.#.....#\n#.###.#..#..###.#.#.###.#\n#.###.#......###..#.###.#\n#.###.#.#..#..#...#.###.#\n#.....#..##..#....#.....#\n#######.#.#.#.#.#.#######\n...........####.#........\n#.#.#.#..#.#..##....#..#.\n.#.#.#.##...#.##...#.####\n.#...###..##.#...#.###..#\n###.##..#.###..#.###.#.#.\n#....##.#.#.#...##..#.#.#\n.#####..######.###..#####\n#....####.###.###.#..#..#\n.#.#....#...###.#...#...#\n#....#####.#..########.#.\n........##.#..#.#...###.#\n#######......#..#.#.#.##.\n#.....#..###...##...#.#.#\n#.###.#.#...#...#####.##.\n#.###.#....###...#.#..#.#\n#.###.#.#.###.#.###.#.#..\n#.....#.....####..##.#..#\n#######.#.##..##....#.###\n", "eci 16383");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.eci, Some(16383));
+    }
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(2),
+            mask: Some(0),
+            eci: Some(16384),
+            fnc1: None,
+        };
+        let matrix = encode_with("HELLO", &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######..##.#.#...#######\n#.....#.####.#....#.....#\n#.###.#..#.....#..#.###.#\n#.###.#....###..#.#.###.#\n#.###.#.###.##..#.#.###.#\n#.....#...##..###.#.....#\n#######.#.#.#.#.#.#######\n...............#.........\n#.#.#.#..#......#...#..#.\n.###.#..#..#.#.###..##.##\n.####.##.#.#..###.#...#.#\n.....#.##.#####.#...##.#.\n#.#.#.#.#..#..##..#.#...#\n........##.#..##...#.###.\n#.#.###..##..#...#..##..#\n.#.##..#####...#.###.#.#.\n#.##..###...#...#####.#.#\n........######.##...####.\n#######..####.#.#.#.##.##\n#.....#...#.###.#...#..#.\n#.###.#.####..########..#\n#.###.#..#.#..###.##.###.\n#.###.#.#....#.#..#.#.##.\n#.....#..#.#.....#.#..#.#\n#######.#...#...####..###\n", "eci 16384");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.eci, Some(16384));
+    }
+    {
+        let options = EncodeOptions {
+            ec_level: EcLevel::M,
+            version: Some(2),
+            mask: Some(0),
+            eci: Some(999999),
+            fnc1: None,
+        };
+        let matrix = encode_with("HELLO", &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######..#.##.#...#######\n#.....#.###.##....#.....#\n#.###.#..##....#..#.###.#\n#.###.#..#.#.#..#.#.###.#\n#.###.#.######..#.#.###.#\n#.....#....##.###.#.....#\n#######.#.#.#.#.#.#######\n.........#.##..#.........\n#.#.#.#..##.....#...#..#.\n...#...#.#..##.###..##.##\n..##..####.#..###.#...#.#\n####.....#.####.#...##..#\n##.#.###.#....##..#.#..#.\n.#.###.##.##..##...#.##.#\n#...####.....#...#..##..#\n.#..##.#..##...#.###.#.##\n#....####.#.#...#####.#.#\n........##.###.##...####.\n#######....##.#.#.#.##.##\n#.....#..#..###.#...#...#\n#.###.#.####..########.#.\n#.###.#....#..###.##.###.\n#.###.#.###..#.#..#.#.##.\n#.....#..###.....#.#..#.#\n#######.#...#...####..###\n", "eci 999999");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.eci, Some(999999));
+    }
+}
+
+#[test]
+fn rmqr_eci_and_fnc1_match_reference_vectors() {
+    // Reference matrices generated with a rmqrcode 0.3.2 pipeline carrying
+    // the ISO/IEC 23941 mode indicators for ECI (111) and FNC1 (101/110).
+    {
+        let options = RmqrOptions {
+            ec_level: EcLevel::M,
+            eci: Some(26),
+            fnc1: None,
+            size: Some(RmqrSize::from_dimensions(7, 43).unwrap()),
+        };
+        let matrix = encode_rmqr_segments(&[Segment::Byte(b"hi".to_vec())], &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#.###\n#.....#..#.#..##...##.##.##...#.#####...#.#\n#.###.#.#.###....##.###.#..#.##.##.########\n#.###.#..##..#.#..##...######..#......#...#\n#.###.#...#...#.##..####.#.#.##.##.#..#.#.#\n#.....#.####..###...#.#.#...#.##...##.#...#\n#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#####\n", "rmqr_eci26");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "hi");
+        assert_eq!(decoded.eci, Some(26));
+    }
+    {
+        let options = RmqrOptions {
+            ec_level: EcLevel::M,
+            eci: Some(128),
+            fnc1: None,
+            size: Some(RmqrSize::from_dimensions(7, 43).unwrap()),
+        };
+        let matrix = encode_rmqr_segments(&[Segment::Byte(b"hi".to_vec())], &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#.###\n#.....#..#.##########.#.#.###.###.###...#.#\n#.###.#.#.####.#.#..####.#..##.....########\n#.###.#..##...#..#.##...#.###.#..#....#...#\n#.###.#...#.##.#...########..##.#.##..#.#.#\n#.....#.####......#.#.#.###.#.#.#..##.#...#\n#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#####\n", "rmqr_eci128");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "hi");
+        assert_eq!(decoded.eci, Some(128));
+    }
+    {
+        let options = RmqrOptions {
+            ec_level: EcLevel::M,
+            eci: None,
+            fnc1: Some(Fnc1::FirstPosition),
+            size: Some(RmqrSize::from_dimensions(7, 43).unwrap()),
+        };
+        let matrix =
+            encode_rmqr_segments(&[Segment::Numeric("12345".to_string())], &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#.###\n#.....#..#.#.#.#.####.##....##...####...#.#\n#.###.#.#.###.#...#######....##..##########\n#.###.#..##.....#.#....#...###.#......#...#\n#.###.#...##..#.#.#####.#.#...#.##.#..#.#.#\n#.....#.####.##.#.###.#.#####...##.##.#...#\n#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#####\n", "rmqr_fnc1_first");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "12345");
+        assert_eq!(decoded.fnc1, Some(Fnc1::FirstPosition));
+    }
+    {
+        let options = RmqrOptions {
+            ec_level: EcLevel::M,
+            eci: None,
+            fnc1: Some(Fnc1::SecondPosition(ApplicationIndicator::Digits(5))),
+            size: Some(RmqrSize::from_dimensions(7, 43).unwrap()),
+        };
+        let matrix =
+            encode_rmqr_segments(&[Segment::Numeric("12345".to_string())], &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#.###\n#.....#..#.#.#.##.###.#...#.#.#.#####...#.#\n#.###.#.#.##.###.#..####.#.#...#.#.########\n#.###.#..##..##...#...#..####...###...#...#\n#.###.#...##..#.....####.#.#.#.....#..#.#.#\n#.....#.####.....#..#.#.#...#...#..##.#...#\n#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#####\n", "rmqr_fnc1_second");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "0512345");
+        assert_eq!(
+            decoded.fnc1,
+            Some(Fnc1::SecondPosition(ApplicationIndicator::Digits(5)))
+        );
+    }
+    {
+        let options = RmqrOptions {
+            ec_level: EcLevel::M,
+            eci: None,
+            fnc1: Some(Fnc1::SecondPosition(ApplicationIndicator::Letter('a'))),
+            size: Some(RmqrSize::from_dimensions(7, 43).unwrap()),
+        };
+        let matrix =
+            encode_rmqr_segments(&[Segment::Alphanumeric("AB".to_string())], &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#.###\n#.....#..#.#.##..#.##.#.#...###.#.###...#.#\n#.###.#.#.##.###.#..####.....#..##.########\n#.###.#..##..##.....#.###..########...#...#\n#.###.#...#.#...##.####...#..##...##..#.#.#\n#.....#.###.#..#.#.##.#.####.#.##.###.#...#\n#######.#.#.#.#.#.#.###.#.#.#.#.#.#.#.#####\n", "rmqr_fnc1_second_letter");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(decoded.text, "aAB");
+        assert_eq!(
+            decoded.fnc1,
+            Some(Fnc1::SecondPosition(ApplicationIndicator::Letter('a')))
+        );
+    }
+}
+
+#[test]
+fn micro_kanji_matches_reference_vectors() {
+    // 点 is Shift JIS 0x935F; reference matrices from Segno 1.6.6.
+    {
+        let options = MicroOptions {
+            ec_level: None,
+            version: Some(3),
+            mask: Some(0),
+        };
+        let matrix = encode_micro_segments(&[Segment::Kanji(vec![0x93, 0x5F])], &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.#.#.#.#\n#.....#........\n#.###.#..######\n#.###.#........\n#.###.#.#######\n#.....#.#......\n#######.#####..\n........#....##\n####.##..####.#\n...#####......#\n#....#..#####.#\n....#.#.#....##\n#.#......#####.\n.#....##.......\n##.#####.####..\n", "M3");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(
+            decoded.segments,
+            vec![qr_core::DecodedSegment::Kanji(vec![0x93, 0x5F])]
+        );
+    }
+    {
+        let options = MicroOptions {
+            ec_level: None,
+            version: Some(4),
+            mask: Some(0),
+        };
+        let matrix = encode_micro_segments(&[Segment::Kanji(vec![0x93, 0x5F])], &options).unwrap();
+        assert_eq!(matrix.to_ascii(), "#######.#.#.#.#.#\n#.....#.####.##..\n#.###.#..#.###.##\n#.###.#.####.##..\n#.###.#..########\n#.....#.#........\n#######.#.#...###\n............#..##\n#..#.###..#...#..\n..##.#..####.###.\n#.#####..#.###.#.\n...#..#..###.###.\n##...#..#######..\n.#..#..##.......#\n#...#####.#...###\n.#..####....#...#\n#....#.#..#...#.#\n", "M4");
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(
+            decoded.segments,
+            vec![qr_core::DecodedSegment::Kanji(vec![0x93, 0x5F])]
+        );
+    }
+}
+
+#[test]
+fn decodes_all_reference_vectors() {
+    for v in VECTORS {
+        let options = EncodeOptions {
+            ec_level: v.ec,
+            version: Some(v.version),
+            mask: Some(v.mask),
+            eci: v.eci,
+            fnc1: None,
+        };
+        let matrix = encode_with(v.text, &options).unwrap();
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(
+            decoded.text, v.text,
+            "QR vector {:?} ec={:?} v{} m{}",
+            v.text, v.ec, v.version, v.mask
+        );
+        assert_eq!(decoded.eci, v.eci);
+        assert!(decoded.fnc1.is_none());
+        assert!(decoded.structured_append.is_none());
+    }
+    for v in MICRO_VECTORS {
+        let options = MicroOptions {
+            ec_level: v.ec,
+            version: Some(v.version),
+            mask: Some(v.mask),
+        };
+        let matrix = encode_micro_with(v.text, &options).unwrap();
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(
+            decoded.text, v.text,
+            "Micro QR vector {:?} {:?} M{} m{}",
+            v.text, v.ec, v.version, v.mask
+        );
+        assert!(decoded.eci.is_none());
+        assert!(decoded.fnc1.is_none());
+        assert!(decoded.structured_append.is_none());
+    }
+    for v in RMQR_VECTORS {
+        let size = RmqrSize::from_dimensions(v.height, v.width).unwrap();
+        let options = RmqrOptions {
+            ec_level: v.ec,
+            size: Some(size),
+            eci: None,
+            fnc1: None,
+        };
+        let matrix = encode_rmqr_with(v.text, &options).unwrap();
+        let decoded = decode(&matrix).unwrap();
+        assert_eq!(
+            decoded.text, v.text,
+            "rMQR vector {:?} R{}x{} {:?}",
+            v.text, v.height, v.width, v.ec
+        );
+        assert!(decoded.structured_append.is_none());
+    }
+}
+
+#[test]
+fn micro_auto_mask_matches_segno_reference() {
+    // Segno 1.6.6, fixed version and error level, automatic mask.
+    let cases: &[(&str, u8, Option<EcLevel>, u8)] = &[
+        ("12345", 1, None, 2),
+        ("HELLO", 2, Some(EcLevel::L), 0),
+        ("HELLO", 2, Some(EcLevel::M), 3),
+        ("Hello!", 3, Some(EcLevel::L), 3),
+        ("Hello!", 3, Some(EcLevel::M), 3),
+        ("1234567890", 4, Some(EcLevel::Q), 0),
+        ("ABCDEFGH", 3, Some(EcLevel::L), 0),
+        ("AB CD-EF", 3, Some(EcLevel::M), 0),
+    ];
+    for &(text, version, ec_level, mask) in cases {
+        let options = MicroOptions {
+            ec_level,
+            version: Some(version),
+            mask: None,
+        };
+        let matrix = encode_micro_with(text, &options).unwrap();
+        assert_eq!(
+            matrix.mask(),
+            mask,
+            "micro {text:?} M{version} {ec_level:?}"
+        );
+    }
 }

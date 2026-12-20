@@ -17,6 +17,9 @@ pub enum Error {
     InvalidEci(u32),
     /// The structured append symbol count is outside 1..=16.
     InvalidStructuredAppendCount(u8),
+    /// The FNC1 application indicator is not a two-digit number 00–99 or an
+    /// ASCII letter A–Z / a–z.
+    InvalidApplicationIndicator(String),
     /// Invalid option value.
     InvalidOption(String),
 }
@@ -32,6 +35,9 @@ impl fmt::Display for Error {
             Error::InvalidEci(n) => write!(f, "invalid ECI assignment number {n}"),
             Error::InvalidStructuredAppendCount(n) => {
                 write!(f, "structured append symbol count {n} is outside 1..=16")
+            }
+            Error::InvalidApplicationIndicator(msg) => {
+                write!(f, "invalid application indicator: {msg}")
             }
             Error::InvalidOption(msg) => write!(f, "invalid option: {msg}"),
         }
