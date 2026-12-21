@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/eikomatrix",
     "crates/eikomatrix-qr",
 ]
 
