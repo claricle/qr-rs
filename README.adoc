@@ -16,7 +16,7 @@ parsanol family is split:
 
 == Crates
 
-* `qr-core` — the QR matrix model, encoder and decoder: mode/segment
+* `claricle-qr` — the QR matrix model, encoder and decoder: mode/segment
   encoding (Numeric, Alphanumeric, Byte, Kanji, Hanzi), ECI, FNC1, Structured
   Append, error correction, mask selection, Micro QR (M1–M4), rMQR, an
   explicit `QrMatrix` model, a model-level decoder, and projections to SVG
@@ -24,7 +24,7 @@ parsanol family is split:
 
 == Scope
 
-`qr-core` is a clean-room implementation of ISO/IEC 18004:2024 (QR Code and
+`claricle-qr` is a clean-room implementation of ISO/IEC 18004:2024 (QR Code and
 Micro QR Code) and ISO/IEC 23941:2022 (rMQR). Behaviour is cross-checked
 against:
 

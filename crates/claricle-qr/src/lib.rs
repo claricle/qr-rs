@@ -4,7 +4,7 @@
 //! segment / error-correction / mask encoder, and SVG and PNG projections.
 //!
 //! ```
-//! use qr_core::{encode, to_png, to_svg, PngOptions, SvgOptions};
+//! use claricle_qr::{encode, to_png, to_svg, PngOptions, SvgOptions};
 //!
 //! let matrix = encode("https://example.org").unwrap();
 //! let svg = to_svg(&matrix, &SvgOptions::default());
