@@ -8,19 +8,19 @@ name: publish.yml
 # CARGO_REGISTRY_TOKEN secret in this repo.
 #
 # Before this works, a crate owner must add a Trusted Publisher on
-# crates.io for claricle-qr:
-#   repository: claricle/qr-rs
+# crates.io for eikomatrix-qr:
+#   repository: eikomatrix/eikomatrix-qr
 #   workflow:   publish.yml
 #   environment: (leave empty)
 #
-# claricle-qr has not been published yet. crates.io trusted publishing is
+# eikomatrix-qr has not been published yet. crates.io trusted publishing is
 # configured on an existing crate, so the first release is published
-# manually once (`cargo publish -p claricle-qr` with an API token,
+# manually once (`cargo publish -p eikomatrix-qr` with an API token,
 # or `cargo login` locally); the trusted publisher is registered right
 # after and every later release uses this workflow.
 #
 # Owner-gated via workflow_dispatch. The version comes from
-# crates/claricle-qr/Cargo.toml; bump it in a PR before dispatching. A version
+# crates/eikomatrix-qr/Cargo.toml; bump it in a PR before dispatching. A version
 # already on crates.io is skipped, so re-dispatching is idempotent.
 
 permissions:
@@ -55,16 +55,16 @@ jobs:
         uses: rust-lang/crates-io-auth-action@v1
         id: auth
 
-      - name: Publish claricle-qr
+      - name: Publish eikomatrix-qr
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
           set -euo pipefail
           version=$(cargo metadata --no-deps --format-version 1 \
             | python3 -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')
-          if curl -fsS -A "claricle/qr-rs publish workflow" \
-            "https://crates.io/api/v1/crates/claricle-qr/$version" >/dev/null 2>&1; then
-            echo "claricle-qr $version is already on crates.io — nothing to publish"
+          if curl -fsS -A "eikomatrix/eikomatrix-qr publish workflow" \
+            "https://crates.io/api/v1/crates/eikomatrix-qr/$version" >/dev/null 2>&1; then
+            echo "eikomatrix-qr $version is already on crates.io — nothing to publish"
           else
-            cargo publish -p claricle-qr
+            cargo publish -p eikomatrix-qr
           fi

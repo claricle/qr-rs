@@ -3,7 +3,7 @@
 //! qrcodegen (byte mode), with the mask forced so the comparison is a
 //! module-for-module matrix check.
 
-use claricle_qr::{
+use eikomatrix_qr::{
     decode, encode_micro, encode_micro_segments, encode_micro_with, encode_rmqr,
     encode_rmqr_segments, encode_rmqr_with, encode_segments, encode_structured, encode_with,
     ApplicationIndicator, EcLevel, EncodeOptions, Fnc1, MicroOptions, RmqrOptions, RmqrSize,
@@ -576,7 +576,7 @@ fn micro_kanji_matches_reference_vectors() {
         let decoded = decode(&matrix).unwrap();
         assert_eq!(
             decoded.segments,
-            vec![claricle_qr::DecodedSegment::Kanji(vec![0x93, 0x5F])]
+            vec![eikomatrix_qr::DecodedSegment::Kanji(vec![0x93, 0x5F])]
         );
     }
     {
@@ -590,7 +590,7 @@ fn micro_kanji_matches_reference_vectors() {
         let decoded = decode(&matrix).unwrap();
         assert_eq!(
             decoded.segments,
-            vec![claricle_qr::DecodedSegment::Kanji(vec![0x93, 0x5F])]
+            vec![eikomatrix_qr::DecodedSegment::Kanji(vec![0x93, 0x5F])]
         );
     }
 }

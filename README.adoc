@@ -1,22 +1,22 @@
-= qr-rs
+= eikomatrix-qr
 
 Rust workspace for QR code (ISO/IEC 18004) encoding and decoding — the native core for
-the Claricle QR family, mirroring the
+the Eikomatrix QR family, mirroring the
 https://github.com/parsanol/parsanol-rs[parsanol rust workspace] structure.
 
 The language bindings live in sibling repositories, the same way the
 parsanol family is split:
 
-* `claricle/qr-ruby` — Ruby bindings via
+* `eikomatrix/eikomatrix-qr-ruby` — Ruby bindings via
   https://github.com/matsadler/magnus[magnus]
-* `claricle/qr-python` — Python bindings via
+* `eikomatrix/eikomatrix-qr-python` — Python bindings via
   https://github.com/PyO3/pyo3[PyO3]
-* `claricle/qr-ts` — TypeScript bindings via
+* `eikomatrix/eikomatrix-qr-ts` — TypeScript bindings via
   https://github.com/rustwasm/wasm-bindgen[wasm-bindgen]
 
 == Crates
 
-* `claricle-qr` — the QR matrix model, encoder and decoder: mode/segment
+* `eikomatrix-qr` — the QR matrix model, encoder and decoder: mode/segment
   encoding (Numeric, Alphanumeric, Byte, Kanji, Hanzi), ECI, FNC1, Structured
   Append, error correction, mask selection, Micro QR (M1–M4), rMQR, an
   explicit `QrMatrix` model, a model-level decoder, and projections to SVG
@@ -24,7 +24,7 @@ parsanol family is split:
 
 == Scope
 
-`claricle-qr` is a clean-room implementation of ISO/IEC 18004:2024 (QR Code and
+`eikomatrix-qr` is a clean-room implementation of ISO/IEC 18004:2024 (QR Code and
 Micro QR Code) and ISO/IEC 23941:2022 (rMQR). Behaviour is cross-checked
 against:
 

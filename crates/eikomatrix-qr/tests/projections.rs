@@ -1,6 +1,6 @@
 //! Projection tests: SVG structure and PNG chunk/geometry correctness.
 
-use claricle_qr::{encode, to_png, to_svg, ModuleShape, PngOptions, SvgOptions};
+use eikomatrix_qr::{encode, to_png, to_svg, ModuleShape, PngOptions, SvgOptions};
 
 #[test]
 fn svg_has_the_expected_geometry_and_quiet_zone() {

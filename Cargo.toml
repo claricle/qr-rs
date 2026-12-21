@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/claricle-qr",
+    "crates/eikomatrix-qr",
 ]
 
 [workspace.package]
@@ -10,7 +10,7 @@ edition = "2021"
 rust-version = "1.85"
 authors = ["Ribose Inc. <open.source@ribose.com>"]
 license = "BSD-2-Clause"
-repository = "https://github.com/claricle/qr-rs"
+repository = "https://github.com/eikomatrix/eikomatrix-qr"
 
 [profile.release]
 opt-level = 3
