@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/qr-core",
+    "crates/claricle-qr",
 ]
 
 [workspace.package]

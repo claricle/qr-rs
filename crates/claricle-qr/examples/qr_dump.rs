@@ -3,7 +3,7 @@
 //! Usage: qr_dump [--version N] [--ec L|M|Q|H] [--mask N] [--eci N]
 //!                [--png FILE] [--svg FILE] <text>
 
-use qr_core::{
+use claricle_qr::{
     encode_micro_with, encode_rmqr_with, encode_with, to_png, to_svg, EncodeOptions, MicroOptions,
     PngOptions, RmqrOptions, RmqrSize, SvgOptions,
 };
@@ -78,7 +78,7 @@ fn main() {
         return;
     }
     if let Some(count) = structured {
-        for symbol in qr_core::encode_structured(&text, count, &options).unwrap() {
+        for symbol in claricle_qr::encode_structured(&text, count, &options).unwrap() {
             eprintln!("symbol v={} mask={}", symbol.version(), symbol.mask());
             print!("{}", symbol.to_ascii());
             println!();
