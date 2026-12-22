@@ -16,11 +16,16 @@ parsanol family is split:
 
 == Crates
 
+* `eikomatrix` — the Eikomatrix Matrix Symbol Model: the format-free 2-D
+  matrix-symbol super-model (the `Matrix` module grid plus its quiet zone)
+  and the `ToMatrix` / `FromMatrix` projection traits + `LossReport`
 * `eikomatrix-qr` — the QR matrix model, encoder and decoder: mode/segment
   encoding (Numeric, Alphanumeric, Byte, Kanji, Hanzi), ECI, FNC1, Structured
   Append, error correction, mask selection, Micro QR (M1–M4), rMQR, an
-  explicit `QrMatrix` model, a model-level decoder, and projections to SVG
-  and PNG
+  explicit `QrMatrix` model, a model-level decoder, projections to SVG
+  and PNG routed through the eikogram Drawing / eikopixel Surface
+  super-models, and the `eikomatrix` projection (`ToMatrix` / `FromMatrix`
+  for `QrMatrix`)
 
 == Scope
 

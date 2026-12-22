@@ -409,7 +409,7 @@ fn correct_blocks(interleaved: &[u8], layout: &[(usize, usize)]) -> Result<Vec<u
 
 // --- QR Code -----------------------------------------------------------------
 
-fn read_qr_format_info(modules: &[bool], size: usize) -> Option<(EcLevel, u8)> {
+pub(crate) fn read_qr_format_info(modules: &[bool], size: usize) -> Option<(EcLevel, u8)> {
     let mut copy1 = 0u16;
     for i in 0..8usize {
         let row = if i >= 6 { i + 1 } else { i };
@@ -448,7 +448,7 @@ fn read_qr_format_info(modules: &[bool], size: usize) -> Option<(EcLevel, u8)> {
     lookup(copy1).or_else(|| lookup(copy2))
 }
 
-fn read_qr_version_info(modules: &[bool], size: usize) -> Option<u8> {
+pub(crate) fn read_qr_version_info(modules: &[bool], size: usize) -> Option<u8> {
     let mut lower_left = 0u32;
     let mut upper_right = 0u32;
     for i in 0..6usize {
@@ -674,7 +674,10 @@ fn parse_qr_payload(data_cw: &[u8], version: u8) -> Result<Decoded, DecodeError>
 
 // --- Micro QR Code -----------------------------------------------------------
 
-fn read_micro_format_info(modules: &[bool], size: usize) -> Option<(u8, Option<EcLevel>, u8)> {
+pub(crate) fn read_micro_format_info(
+    modules: &[bool],
+    size: usize,
+) -> Option<(u8, Option<EcLevel>, u8)> {
     let mut value = 0u16;
     for i in 0..8usize {
         if modules[(i + 1) * size + 8] {
@@ -841,7 +844,7 @@ fn parse_micro_payload(data_bits: &[bool], version: u8) -> Result<Decoded, Decod
 
 // --- rMQR --------------------------------------------------------------------
 
-fn read_rmqr_format_info(modules: &[bool], spec: &RmqrSpec) -> Option<(EcLevel, u8)> {
+pub(crate) fn read_rmqr_format_info(modules: &[bool], spec: &RmqrSpec) -> Option<(EcLevel, u8)> {
     let width = usize::from(spec.width);
     let height = usize::from(spec.height);
     let mut value_a = 0u32;

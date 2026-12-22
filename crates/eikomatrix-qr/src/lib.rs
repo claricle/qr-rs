@@ -2,6 +2,8 @@
 //!
 //! The crate is a clean-room implementation: a [`QrMatrix`] model, a
 //! segment / error-correction / mask encoder, and SVG and PNG projections.
+//! The [`eikomatrix`] module projects the model to and from the format-free
+//! `eikomatrix::Matrix` super-model (`ToMatrix` / `FromMatrix`).
 //!
 //! ```
 //! use eikomatrix_qr::{encode, to_png, to_svg, PngOptions, SvgOptions};
@@ -16,6 +18,7 @@
 mod bits;
 pub mod decode;
 pub mod ec;
+pub mod eikomatrix;
 pub mod encoder;
 pub mod error;
 pub mod header;
@@ -37,7 +40,7 @@ pub use error::Error;
 pub use header::{ApplicationIndicator, Fnc1, StructuredAppend};
 pub use matrix::{QrMatrix, SymbolKind};
 pub use micro::{encode_micro, encode_micro_segments, encode_micro_with, MicroOptions};
-pub use png::{to_png, PngOptions};
+pub use png::{from_surface, to_png, to_surface, PngOptions};
 pub use rmqr::{encode_rmqr, encode_rmqr_segments, encode_rmqr_with, RmqrOptions, RmqrSize};
 pub use segment::{Mode, Segment};
-pub use svg::{to_svg, ModuleShape, SvgOptions};
+pub use svg::{from_drawing, to_drawing, to_svg, ModuleShape, SvgOptions};
