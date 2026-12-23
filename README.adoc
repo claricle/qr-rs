@@ -26,6 +26,31 @@ parsanol family is split:
   and PNG routed through the eikogram Drawing / eikopixel Surface
   super-models, and the `eikomatrix` projection (`ToMatrix` / `FromMatrix`
   for `QrMatrix`)
+* `eikomatrix-cli` — the `eikomatrix` command: `eikomatrix validate FILE...`
+  decodes module grids and PNG projections and reports whether each is a
+  valid QR Code / Micro QR Code / rMQR symbol
+
+== The `eikomatrix` command
+
+[source,sh]
+----
+cargo run -p eikomatrix-cli -- validate symbols/*.txt
+cargo run -p eikomatrix-cli -- validate symbol.png --json
+cargo run -p eikomatrix-cli -- --version
+----
+
+`eikomatrix validate FILE... [--json]` detects each file's format from its
+content — a module-grid text file (`#` dark, `.` light, as produced by
+`QrMatrix::to_ascii`) or a PNG projection (as produced by `to_png`) —
+projects it back to a `QrMatrix` (`QrMatrix::from_matrix` over the
+`eikomatrix::Matrix` super-model, or `from_surface` for PNG) and decodes
+it. The exit code is 0 when every file is a valid symbol, 1 when a file is
+not a valid symbol, and 2 for a usage error or an unreadable file.
+
+`--json` emits an array with one object per file: `path`, `status`
+(`valid`, `invalid` or `error`), and for a valid symbol `kind`, `version`,
+`error_level`, `mask`, `width`, `height`, `quiet_zone`, `payload`, `eci`,
+`fnc1` and `structured_append`.
 
 == Scope
 
