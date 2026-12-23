@@ -1,0 +1,49 @@
+= QR decoder fuzzing
+
+The standalone `fuzz` crate is excluded from the library workspace. It needs
+nightly Rust and cargo-fuzz; normal workspace tests use stable Rust.
+
+The targets cover the QR Code, Micro QR Code and rMQR decode paths:
+
+* `decode_matrix` — byte-level fuzzing of the matrix decoder. The first input
+  byte selects a supported symbol geometry (QR versions 1–40, Micro QR M1–M4,
+  or one of the 32 rMQR sizes); the remaining bits fill the module grid. The
+  grid is rebuilt through the public `eikomatrix::Matrix` super-model
+  (`QrMatrix::from_matrix`) and decoded with `decode`, exercising the format-
+  and version-information readers, function-pattern and data-position maps,
+  mask reversal, Reed–Solomon correction and the segment bitstream parser.
+  An accepted matrix must project to the super-model and rebuild identically;
+  a successful decode must stay bounded by the grid size.
+* `decode_symbol` — structure-aware encoder/decoder round trip. The input
+  selects the symbol family, error-correction level, version/size, mask, ECI,
+  FNC1 and Structured Append options plus the payload; the target encodes a
+  valid symbol, asserts the decoder accepts it, then flips modules (format
+  information and codeword bits) and decodes the damaged matrix again.
+* `segment` — a recipe of Numeric, Alphanumeric, Byte, Kanji and Hanzi
+  segments with varying character counts and ECI/FNC1 options, encoded with
+  the segment API (`encode_segments`, `encode_micro_segments`,
+  `encode_rmqr_segments`) and decoded back.
+
+Typed encoder errors (`Error`) and typed decoder errors (`DecodeError`) are
+accepted outcomes; a panic is a bug that libFuzzer records as a crash
+artifact. An encoded symbol that the decoder refuses is a bug of the
+encoder/decoder pair.
+
+From the repository root:
+
+[source,sh]
+----
+rustup toolchain install nightly
+cargo install cargo-fuzz --locked
+cargo +nightly fuzz run decode_matrix -- -max_total_time=60 -rss_limit_mb=1024 -max_len=65536 -timeout=10
+cargo +nightly fuzz run decode_symbol -- -max_total_time=60 -rss_limit_mb=1024 -max_len=65536 -timeout=10
+cargo +nightly fuzz run segment -- -max_total_time=60 -rss_limit_mb=1024 -max_len=65536 -timeout=10
+----
+
+Cargo-fuzz enables ASan by default; the run limits input size to 64 KiB,
+resident memory to 1 GiB, and each input to 10 seconds. The workflow runs the
+three targets as a matrix: 60 seconds each on pull requests and 300 seconds
+each in the nightly run.
+
+Replay a saved failure with `cargo +nightly fuzz run <target> <artifact-path>`.
+Add any discovered crash input as a fixed regression before fixing the parser.

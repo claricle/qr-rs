@@ -1,0 +1,38 @@
+[package]
+name = "eikomatrix-qr-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+eikomatrix = { path = "../crates/eikomatrix" }
+eikomatrix-qr = { path = "../crates/eikomatrix-qr" }
+
+# Keep libFuzzer and nightly-only builds out of the library workspace.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "decode_matrix"
+path = "fuzz_targets/decode_matrix.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_symbol"
+path = "fuzz_targets/decode_symbol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "segment"
+path = "fuzz_targets/segment.rs"
+test = false
+doc = false
+bench = false
