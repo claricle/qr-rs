@@ -15,7 +15,7 @@ name = "eikomatrix"
 path = "src/main.rs"
 
 [dependencies]
-eikomatrix = { path = "../eikomatrix", version = "0.1.0" }
-eikomatrix-qr = { path = "../eikomatrix-qr", version = "0.1.1" }
+eikomatrix = { path = "../eikomatrix", version = "0.1.1" }
+eikomatrix-qr = { path = "../eikomatrix-qr", version = "0.1.2" }
 eikopixel = "0.1.0"
 eikopixel-png = "0.2.0"
