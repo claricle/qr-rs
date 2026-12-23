@@ -1,0 +1,44 @@
+name: QR decoder fuzzing
+
+on:
+  schedule:
+    - cron: '47 3 * * *'
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'fuzz/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/fuzz.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # decode_matrix: byte-level mutation of raw module grids.
+        # decode_symbol: encoded symbols with module flips, decoded again.
+        # segment: multi-segment bitstreams across all three symbol families.
+        target: [decode_matrix, decode_symbol, segment]
+    env:
+      # 60 seconds per target on pull requests, 300 seconds nightly.
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && 300 || 60 }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@nightly
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Fuzz ${{ matrix.target }} under ASan
+        run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=${{ env.FUZZ_SECONDS }} -rss_limit_mb=1024 -max_len=65536 -timeout=10
+      - name: Preserve crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}-fuzz-artifacts
+          path: fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore
