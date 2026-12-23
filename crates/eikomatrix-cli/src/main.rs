@@ -20,8 +20,8 @@ Usage:
   eikomatrix --help
 
 Commands:
-  validate    Decode each FILE as a matrix symbol (module-grid text, SVG or
-              PNG projection) and report whether it is valid
+  validate    Decode each FILE as a matrix symbol (a module-grid text file
+              or a PNG projection) and report whether it is valid
   version     Print the version
 
 Options:
