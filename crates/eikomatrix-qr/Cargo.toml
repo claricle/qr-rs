@@ -11,10 +11,10 @@ keywords = ["qr", "qrcode", "iso-18004", "iso-23941", "barcode"]
 categories = ["encoding", "graphics"]
 
 [dependencies]
-# The Eikomatrix Matrix Symbol Model super-model (eikomatrix/eikomatrix-qr#19):
+# The Eikomatrix Matrix Symbol Model super-model (eikomatrix/eikomatrix):
 # the QR projection implements its ToMatrix / FromMatrix traits in
 # `src/eikomatrix.rs`.
-eikomatrix = { path = "../eikomatrix", version = "0.1.0" }
+eikomatrix = "0.1.1"
 # The vector / raster super-models the QR SVG and PNG projections route
 # through (eikogram::Drawing / eikopixel::Surface).
 eikogram = "0.1.0"

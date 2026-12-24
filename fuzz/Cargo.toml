@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-eikomatrix = { path = "../crates/eikomatrix" }
+eikomatrix = "0.1.1"
 eikomatrix-qr = { path = "../crates/eikomatrix-qr" }
 
 # Keep libFuzzer and nightly-only builds out of the library workspace.

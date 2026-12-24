@@ -16,9 +16,6 @@ parsanol family is split:
 
 == Crates
 
-* `eikomatrix` — the Eikomatrix Matrix Symbol Model: the format-free 2-D
-  matrix-symbol super-model (the `Matrix` module grid plus its quiet zone)
-  and the `ToMatrix` / `FromMatrix` projection traits + `LossReport`
 * `eikomatrix-qr` — the QR matrix model, encoder and decoder: mode/segment
   encoding (Numeric, Alphanumeric, Byte, Kanji, Hanzi), ECI, FNC1, Structured
   Append, error correction, mask selection, Micro QR (M1–M4), rMQR, an
@@ -29,6 +26,13 @@ parsanol family is split:
 * `eikomatrix-cli` — the `eikomatrix` command: `eikomatrix validate FILE...`
   decodes module grids and PNG projections and reports whether each is a
   valid QR Code / Micro QR Code / rMQR symbol
+
+The `eikomatrix` super-model crate — the Eikomatrix Matrix Symbol Model:
+the format-free 2-D matrix-symbol model (the `Matrix` module grid plus its
+quiet zone) and the `ToMatrix` / `FromMatrix` projection traits +
+`LossReport` — lives in its own repository,
+https://github.com/eikomatrix/eikomatrix[`eikomatrix/eikomatrix`], and is
+consumed from crates.io as `eikomatrix`.
 
 == The `eikomatrix` command
 
