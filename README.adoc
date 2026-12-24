@@ -9,7 +9,7 @@ parsanol family is split:
 
 * `eikomatrix/eikomatrix-qr-ruby` — Ruby bindings via
   https://github.com/matsadler/magnus[magnus]
-* `eikomatrix/eikomatrix-qr-python` — Python bindings via
+* `eikomatrix/eikomatrix-qr-py` — Python bindings via
   https://github.com/PyO3/pyo3[PyO3]
 * `eikomatrix/eikomatrix-qr-ts` — TypeScript bindings via
   https://github.com/rustwasm/wasm-bindgen[wasm-bindgen]
